@@ -44,7 +44,49 @@
   const dirOf = (a, b) => (b < a ? "daka" : "yasu");
   const was = (a, b) => `1ドル＝${a}円だったのが、1ドル＝${b}円になった。`;
   // 選び肢をそろえる（正解を先頭に入れ、重ならない・0より大きいものだけ n 個）
-  function optsOf(R, ans, cands, n) { const out = [ans]; for (const c of cands) { if (out.length >= n) break; if (c && !out.includes(c)) out.push(c); } return shuffle(R, out); }
+  // 2026-12-24 以降の日の問題（と、日付の無い練習・とことん）だけ、選び肢の正解を大きさの何番目にするかをばらけさせる（過去の日は変えない）
+  const FRESH_FROM = "2026-12-24";
+  let curFresh = false;
+  const isFresh = (tag) => { const m = /\|(\d{4}-\d\d-\d\d):/.exec(String(tag || "")); return !m || m[1] >= FRESH_FROM; };
+  // 正解が小さい方から r 番目になるよう、正解より小さいまちがいを r 個・大きいまちがいを need−r 個、候補の順に選ぶ。
+  // 先頭の must 個（よくある思いちがい）は、小さい・大きいにかかわらず入れる。足りない側は反対側から足す。r の重みは、4択なら両はしを2倍（思いちがいで片側が決まっても真ん中が半分ほどになるように）
+  function placed(R, ans, list, need, must = 1) {
+    const ok = (c, got) => c > 0 && c !== ans && !got.includes(c), forced = [];
+    for (const c of list.slice(0, must)) if (ok(c, forced)) forced.push(c);
+    const lo = forced.filter((c) => c < ans), hi = forced.filter((c) => c > ans), a = lo.length, b = need - hi.length;
+    const W = Array.from({ length: need + 1 }, (_, r) => (need === 3 && (r === 0 || r === 3) ? 2 : 1));
+    let x = R() * W.slice(a, b + 1).reduce((p, q) => p + q, 0), r = b;
+    for (let k = a; k <= b; k++) { x -= W[k]; if (x < 0) { r = k; break; } }
+    const rest = [];
+    for (const c of list) {
+      if (forced.includes(c) || !ok(c, [...lo, ...hi])) continue;
+      if (c < ans && lo.length < r) lo.push(c); else if (c > ans && hi.length < need - r) hi.push(c); else rest.push(c);
+    }
+    for (const c of rest) { if (lo.length + hi.length >= need) break; if (ok(c, [...lo, ...hi])) (c < ans ? lo : hi).push(c); }
+    return [...lo, ...hi];
+  }
+  // 数の入った選び肢（「1,200円」「約3.1円」「50ドル」）を、正解の前後に足して作る。数でない・正解と同じ数の思いちがい（向きのまちがいなど）があるときは null（今までの作り方）
+  const NUM = /^([^\d]*)(\d[\d,]*(?:\.\d+)?)([^\d]*)$/;
+  const parse = (t) => { const m = NUM.exec(String(t)); return m ? { pre: m[1], v: Number(m[2].replace(/,/g, "")), d: (m[2].split(".")[1] || "").length, suf: m[3] } : null; };
+  const withCommas = (v, d) => { const [i, f] = v.toFixed(d).split("."); return i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (f ? "." + f : ""); };
+  const EXT = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.1, 1.2, 1.25, 1.3, 1.5, 1.6, 2, 2.5, 3];
+  function freshOpts(R, ans, cands, n, skip) {
+    const A = parse(ans); if (!A) return null;
+    const list = [], text = new Map();
+    for (const c of cands) {
+      if (!c || (skip && skip(c))) continue;
+      const p = parse(c); if (!p || p.v === A.v) return null;
+      if (!text.has(p.v)) { text.set(p.v, c); list.push(p.v); }
+    }
+    const q = Math.pow(10, A.d), ext = EXT.map((k) => A.v * k);
+    if (A.d === 0 && A.v <= 20) ext.push(A.v + 1, A.v - 1, A.v + 2, A.v - 2, A.v + 3, A.v - 3, A.v + 4);
+    for (const x of ext) { const v = Math.round(x * q) / q; if (v > 0 && v !== A.v && !text.has(v) && !(skip && skip(A.pre + withCommas(v, A.d) + A.suf))) { text.set(v, A.pre + withCommas(v, A.d) + A.suf); list.push(v); } }
+    return placed(R, A.v, list, n - 1).map((v) => text.get(v));
+  }
+  function optsOf(R, ans, cands, n) {
+    if (curFresh) { const w = freshOpts(R, ans, cands, n); if (w) return shuffle(R, [ans, ...w]); }
+    const out = [ans]; for (const c of cands) { if (out.length >= n) break; if (c && !out.includes(c)) out.push(c); } return shuffle(R, out);
+  }
 
   // ---- 種類ごとの問題の作り方。R：乱数、lv：むずかしさ。q：問い、opts：選び肢、ans：答え、grp：2段目の答え、v：作った中身の印 ----
   const MK = {
@@ -194,6 +236,7 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = Object.prototype.hasOwnProperty.call(BY, kind) ? BY[kind] : null;
     if (!k) return null;
+    curFresh = isFresh(tag);
     const p = k.make(rng(seedOf(tag)), k.lv);
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, type: "act", rev: false, src: k.src.map((s) => SRC[s]), ...p };
   }

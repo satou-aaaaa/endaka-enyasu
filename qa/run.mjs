@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { checkTransfer } from "./transfer-check.mjs";
 import { checkSwStall } from "./sw-check.mjs";
 import { checkDepth } from "./depth-check.mjs";
@@ -98,6 +99,17 @@ function resolve(kind, q) {
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-11-17 に作ったもの）
   const P0 = G.make(G.dailyTags("2026-11-17")[0]);
   check("第1回（2026-11-17）の1問目が作ったときのまま（並べ替え・削除で過去の日の問題を変えない）", `${P0.kind}:${P0.v}` === PIN, `${P0.kind}:${P0.v}`);
+}
+
+{
+  // おもしろさ（2026-12-22）：数の選び肢で正解が真ん中（3択64%・4択90%）だった → 2026-12-24 以降の日から直した。過去の日は変えない（gensen-ikura#25・#26 と同じ形）
+  const h = createHash("sha1");
+  for (let i = 0; i < 47; i++) { const d = new Date(Date.parse("2026-11-07") + i * 864e5).toISOString().slice(0, 10); for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) { const P = G.make(t); h.update(JSON.stringify([t, P.q, P.opts, P.ans])); } }
+  check("過去の日（2026-11-07〜12-23）の問題は、直しても変わらない", h.digest("hex").slice(0, 16) === "52448d11e0784754");
+  let m = 0, mid = 0;
+  const num = (o) => { const ms = String(o).replace(/(\d),(?=\d{3})/g, "$1").match(/-?\d+(?:\.\d+)?万?/g); return !ms || ms.length !== 1 ? NaN : ms[0].endsWith("万") ? parseFloat(ms[0]) * 1e4 : parseFloat(ms[0]); };
+  for (let i = 0; i < 240; i++) { const d = new Date(Date.parse("2026-12-24") + i * 864e5).toISOString().slice(0, 10); for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) { const P = G.make(t), v = P.opts.map(num), a = num(P.ans), k = v.length; if (k < 3 || v.some(isNaN) || isNaN(a) || new Set(v).size !== k || !v.includes(a)) continue; m++; const r = [...v].sort((x, y) => x - y).indexOf(a); if (r > 0 && r < k - 1) mid++; } }
+  check("2026-12-24 以降の数の選び肢：正解が大きさの真ん中にある割合が、でたらめ＋25ポイント以下（真ん中を選ぶだけで当たらない）", m > 500 && mid / m <= 0.75 && m - mid > 0, `${mid}/${m}`);
 }
 
 // ---- 2. ファイルの中身 ----
