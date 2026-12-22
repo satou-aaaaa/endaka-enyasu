@@ -181,6 +181,28 @@
       return { media: "社会の授業", q: `${was(a, b)}　${d}ドルの品物の円の値段は、何％変わる？`, opts: optsOf(R, ans, c, 4), ans, grp: dirOf(a, b), v: `${i}:${d}`,
         why: `${d}ドルは${yen(d * a)}から${yen(d * b)}に。${fmt(Math.abs(d * (b - a)))}÷${fmt(d * a)}で${p}%${up ? "上がります（円安）" : "下がります（円高）"}。ドルの値段は変わらなくても、円の値段はレートと同じ割合で動きます。` };
     },
+    // 輸出の利益（2026-12-24 から）：ドルで売った代金から、円でかかった費用を引く
+    yushutsuri(R) {
+      const [a, b] = twoRates(R), d = pick(R, [100, 200, 300, 500]), c0 = pick(R, [50, 60, 70]), cost = d * c0, ans = yen(d * b - cost), m = ri(R, 0, 1);
+      const c = [yen(d * a - cost), yen(d * b), yen(d * b + cost), yen(d * (2 * b - a) - cost), yen(d * (b + 10) - cost), yen(d * (b - 10) - cost)].map((x) => (/^-|^0円/.test(x) ? 0 : x));
+      return { media: ["ニュースの一場面", "社会の授業"][m], q: `ある会社は、品物を1台${d}ドルで外国に売っている。1台作るのに${yen(cost)}かかる。${was(a, b)}　1台売ると、今、何円の利益？`, opts: optsOf(R, ans, c, 4), ans, grp: dirOf(a, b), v: `${a}:${b}:${d}:${c0}:${m}`,
+        why: `${d}×${b}＝${fmt(d * b)}円で売れて、作るのに${yen(cost)}。差の${ans}が利益です（前のレートなら${d}×${a}−${fmt(cost)}＝${yen(d * a - cost)}）。${b > a ? "円安で、ドルで受け取る輸出は円で見て利益がふえます" : "円高で、ドルで受け取る輸出は円で見て利益がへります"}。` };
+    },
+    // 輸入の利益（2026-12-24 から）：円で売った代金から、ドルの仕入れ値（円にした額）を引く
+    yunyuri(R) {
+      const [a, b] = twoRates(R), d = pick(R, [2, 4, 5, 8, 10]), price = d * pick(R, [170, 180, 200]), ans = yen(price - d * b);
+      const c = [yen(price - d * a), yen(price), yen(d * b), yen(price - d * (2 * b - a)), yen(price - d * (b + 10)), yen(price - d * (b - 10))].map((x) => (/^-|^0円/.test(x) ? 0 : x));
+      return { media: "お店の仕入れ", q: `ある店は、外国から1個${d}ドルで品物を仕入れて、1個${yen(price)}で売っている。${was(a, b)}　1個売ると、今、何円の利益？`, opts: optsOf(R, ans, c, 4), ans, grp: dirOf(a, b), v: `${a}:${b}:${d}:${price}`,
+        why: `仕入れ値は ${d}×${b}＝${fmt(d * b)}円。${yen(price)}−${fmt(d * b)}＝${ans}が利益です（前のレートなら${d}×${a}＝${yen(d * a)}で、利益は${yen(price - d * a)}）。${b > a ? "円安で、ドルで払う輸入は円で見て利益がへります" : "円高で、ドルで払う輸入は円で見て利益がふえます"}。` };
+    },
+    // 同じ円で、前のレートと今のレートでもらえるドルのちがい（2026-12-24 から）
+    kurabeyen(R) {
+      const [a, b] = twoRates(R), n = pick(R, [1, 2, 5]), Y = n * a * b, diff = n * Math.abs(b - a), more = b < a, m = ri(R, 0, MEDIA.length - 1);
+      const w = (x, mo) => `${x}ドル${mo ? "多く" : "少なく"}なる`, ans = w(diff, more);
+      const c = [w(diff, !more), w(diff * 2, more), w(n * a, more), w(n * b, more), w(diff + n, more)];
+      return { media: MEDIA[m], q: `前は1ドル＝${a}円だった。今は1ドル＝${b}円。　${yen(Y)}をドルに両替すると、前のレートのときとくらべて、何ドルちがう？`, opts: optsOf(R, ans, c, 4), ans, grp: dirOf(a, b), v: `${a}:${b}:${n}:${m}`,
+        why: `前のレートなら${fmt(Y)}÷${a}＝${n * b}ドル、今は${fmt(Y)}÷${b}＝${n * a}ドル。差は${diff}ドルで、${more ? "円高だと、同じ円でもらえるドルが多くなります" : "円安だと、同じ円でもらえるドルが少なくなります"}。` };
+    },
   };
 
   const KINDS = [
@@ -220,10 +242,21 @@
     { id: "wariai", lv: 2, name: "値段の変わる割合", src: ["g18"], look: "前の円の値段をもとにして、増えた・減った分の割合を考えます。",
       key: "（今 − 前）÷ 前 × 100 ＝ 変わった％",
       why: "ドルの値段が同じなら、円の値段はレートと同じ割合で変わります。" },
+    // 2026-12-24 から出す種類（from）。上級の種類が4つしか無く、毎日3問を前の日と重ねずに出せなかったので足した。出す日の前（〜12-23）の問題は変えない。為替の決まりは今までと同じ（かけ算・わり算だけ）
+    { id: "yushutsuri", lv: 2, from: "2026-12-24", name: "輸出の利益", src: ["g18"], look: "ドルで売った代金を円にして、作るのにかかった円を引きます。",
+      key: "1台のドル × 今の1ドルの円の数 − 作るのにかかった円",
+      why: "ドルで受け取る代金（輸出）は、円安だと円で見て多く、円高だと少なくなります。かかった円は変わらないので、利益も変わります。" },
+    { id: "yunyuri", lv: 2, from: "2026-12-24", name: "輸入の利益", src: ["g18"], look: "仕入れ値をドルから円にして、売る値段から引きます。",
+      key: "売る値段 − 1個のドル × 今の1ドルの円の数",
+      why: "ドルで払う仕入れ（輸入）は、円安だと円で見て高く、円高だと安くなります。売る値段が同じなら、利益も変わります。" },
+    { id: "kurabeyen", lv: 2, from: "2026-12-24", name: "前と今の両替のちがい", src: ["g18"], look: "前のレートと今のレートで、同じ円をそれぞれドルにして、引き算します。",
+      key: "円 ÷ 前の1ドルの円の数 と 円 ÷ 今の1ドルの円の数 の差",
+      why: "同じ円でも、円高だともらえるドルが多く、円安だと少なくなります。" },
   ];
   for (const k of KINDS) k.make = MK[k.id];
   const BY = Object.fromEntries(KINDS.map((k) => [k.id, k]));
-  const kindsOf = (lv) => KINDS.filter((k) => k.lv === lv).map((k) => k.id);
+  // date を渡すと、その日に出す種類だけ（from より前の日は新しい種類を入れない＝過去の日の問題を変えない）。渡さないと全部（練習・とことん・計算帳）
+  const kindsOf = (lv, date) => KINDS.filter((k) => k.lv === lv && (!k.from || !date || !/^\d{4}-\d\d-\d\d$/.test(date) || date >= k.from)).map((k) => k.id);
 
   // part:seedOf:begin（shared-workflows の template/parts/data/seedOf.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
   function seedOf(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -245,15 +278,42 @@
 
   // 今日の5問（やさしい2・ふつう2・むずかしい1）。種類は重ねない
   function dailyTags(date) {
-    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
+    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0, date), 2), n = pickN(R, kindsOf(1, date), 2), h = pickN(R, kindsOf(2, date), 1);
     return [...e, ...n, ...h].map((id, i) => `${id}|${date}:d${i}`);
   }
-  // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）
+  // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）。
+  // 2026-12-24 以降の日は、前の日の上級に出た種類を出さず、前の2日の種類も後回しにする（毎日同じ問いが続かないように）。
+  // 1日3つを前の日と重ねずに、今日のむずかしいも除いて出すには、むずかしい種類が7つ以上要る。過去の日（〜12-23）は今までの選び方のまま変えない
+  const HARD_FROM = "2026-12-24", HARD_EXTRA = [];
+  const DAY = 864e5, dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const hardOld = (date) => {
+    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date));
+    return pickN(R, kindsOf(2, date).filter((x) => x !== dh), 3);
+  };
+  const hardMemo = new Map();
+  function hardKinds(date) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM) return hardOld(date);
+    if (hardMemo.has(date)) return hardMemo.get(date);
+    // HARD_FROM から順に決める（前の日の結果を使うため）。同じ日付はいつも同じ結果になる
+    for (let ms = Date.parse(HARD_FROM); dayStr(ms) <= date; ms += DAY) {
+      const d = dayStr(ms);
+      if (hardMemo.has(d)) continue;
+      const p1 = hardKinds(dayStr(ms - DAY)), p2 = hardKinds(dayStr(ms - 2 * DAY));
+      const dh = dailyTags(d)[4].split("|")[0], R = rng(seedOf("hard:" + d));
+      // まずむずかしい種類から（前の2日を避ける→前の日を避ける）、足りなければ足すふつうの種類を1つ、まだ足りなければ残りの順
+      const main = kindsOf(2, d).filter((x) => x !== dh), ext = HARD_EXTRA.filter((x) => x !== dh), h = pickN(R, main.filter((x) => !p1.includes(x) && !p2.includes(x)), 3);
+      const add = (arr, k = 3) => { if (h.length < 3) h.push(...pickN(R, arr.filter((x) => !h.includes(x)), Math.min(k, 3 - h.length))); };
+      add(main.filter((x) => !p1.includes(x)));
+      add(ext.filter((x) => !p1.includes(x) && !p2.includes(x)), 1); add(ext.filter((x) => !p1.includes(x)), 1);
+      add(main); add(ext);
+      hardMemo.set(d, h);
+    }
+    return hardMemo.get(date);
+  }
   function hardTags(date) {
-    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOf(2).filter((x) => x !== dh), 3);
-    return h.map((id, i) => `${id}|${date}:h${i}`);
+    return hardKinds(date).map((id, i) => `${id}|${date}:h${i}`);
   }
 
-  const EYS = { KINDS, BY, GROUPS, LV, SRC, RATES, kindsOf, seedOf, rng, make, keyOf, dailyTags, hardTags, pickN };
+  const EYS = { KINDS, BY, GROUPS, LV, SRC, RATES, kindsOf, seedOf, rng, make, keyOf, dailyTags, hardTags, HARD_FROM, HARD_EXTRA, FRESH_FROM, pickN };
   if (typeof module !== "undefined" && module.exports) module.exports = EYS; else root.EYS = EYS;
 })(typeof self !== "undefined" ? self : this);
